@@ -50,6 +50,21 @@ runs:
       shell: bash
       run: ssh ${{ inputs.git_mirror_user }}@${{ env.GIT_MIRROR_HOSTNAME_WITH_AZ }} /home/git/refresh_hermes.sh
 
+    - name: Allow fetching reachable commits by raw SHA from the mirror
+      shell: bash
+      # A stock git server refuses `git fetch <raw-sha>` for any object that is not a
+      # currently-advertised ref tip. When two squash-merges land back-to-back, a
+      # per-push deploy whose commit is immediately superseded can no longer be
+      # fetched by SHA — "Server does not allow request for unadvertised object
+      # <sha>" — so the checkout step below fails before any downstream job runs.
+      # Enabling uploadpack.allowReachableSHA1InWant on the bare mirror lets it serve
+      # any commit reachable from a ref, so the by-SHA fetch keeps working after the
+      # tip moves on. Idempotent; self-heals if the mirror is re-provisioned. `git -C`
+      # discovers the repo whether the mirror path is bare or has a worktree.
+      run: |
+        ssh "${{ inputs.git_mirror_user }}@${{ env.GIT_MIRROR_HOSTNAME_WITH_AZ }}" \
+          "git -C '${{ inputs.git_mirror_repo_path }}' config uploadpack.allowReachableSHA1InWant true"
+
     - name: Checkout repository from EC2 mirror
       shell: bash
       run: |
